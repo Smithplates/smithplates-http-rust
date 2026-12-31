@@ -1,0 +1,79 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "example#Files": {
+      "type": "service",
+      "version": "1",
+      "traits": { "smithplates.codegen.http#httpService": {} },
+      "operations": [
+        { "target": "example#DescribeFile" },
+        { "target": "example#DownloadFile" },
+        { "target": "example#GetIndex" }
+      ]
+    },
+    "example#DescribeFile": {
+      "type": "operation",
+      "input": { "target": "example#FileInput" },
+      "output": { "target": "example#Description" },
+      "traits": {
+        "smithy.api#tags": ["metadata"],
+        "smithy.api#http": { "method": "GET", "uri": "/folders/{folder}/files/{fileKey+}" }
+      }
+    },
+    "example#DownloadFile": {
+      "type": "operation",
+      "input": { "target": "example#FileInput" },
+      "output": { "target": "example#Contents" },
+      "traits": {
+        "smithy.api#tags": ["content"],
+        "smithy.api#http": { "method": "GET", "uri": "/content/{fileKey}/{folder}", "code": 206 }
+      }
+    },
+    "example#FileInput": {
+      "type": "structure",
+      "traits": { "smithplates.codegen.http#httpStaticHeader": { "name": "X-Protocol", "value": "v1" } },
+      "members": {
+        "accept": {
+          "target": "smithy.api#String",
+          "traits": { "smithy.api#httpHeader": "Accept", "smithy.api#default": "application/json" }
+        },
+        "requestId": { "target": "smithy.api#String", "traits": { "smithy.api#httpHeader": "X-Request-Id" } },
+        "folder": { "target": "smithy.api#String", "traits": { "smithy.api#httpLabel": {}, "smithy.api#required": {} } },
+        "fileKey": { "target": "smithy.api#String", "traits": { "smithy.api#httpLabel": {}, "smithy.api#required": {} } }
+      }
+    },
+    "example#GetIndex": {
+      "type": "operation",
+      "input": { "target": "example#IndexInput" },
+      "output": { "target": "example#Description" },
+      "traits": {
+        "smithy.api#tags": ["index"],
+        "smithy.api#http": { "method": "GET", "uri": "/index" }
+      }
+    },
+    "example#Format": {
+      "type": "string",
+      "traits": { "smithy.api#default": "application/json" }
+    },
+    "example#IndexInput": {
+      "type": "structure",
+      "members": {
+        "type": { "target": "smithy.api#String", "traits": { "smithy.api#httpHeader": "X-Type", "smithy.api#required": {} } },
+        "accept": { "target": "example#Format", "traits": { "smithy.api#httpHeader": "Accept" } },
+        "fallback": { "target": "example#Format", "traits": { "smithy.api#httpHeader": "X-Fallback", "smithy.api#default": null } }
+      }
+    },
+    "example#Description": {
+      "type": "structure",
+      "members": {
+        "data": { "target": "smithy.api#Document", "traits": { "smithy.api#httpPayload": {}, "smithy.api#required": {} } }
+      }
+    },
+    "example#Contents": {
+      "type": "structure",
+      "members": {
+        "bytes": { "target": "smithy.api#Blob", "traits": { "smithy.api#httpPayload": {}, "smithy.api#required": {} } }
+      }
+    }
+  }
+}

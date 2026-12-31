@@ -1,0 +1,43 @@
+[workspace]
+members = ["crates/reqwest", "crates/ureq"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "MIT"
+repository = "https://github.com/Smithplates/smithplates-http-rust"
+
+[workspace.dependencies]
+askama = { version = "=0.16.1", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+smithplates-http-core = { git = "https://github.com/Smithplates/smithplates-http-core.git", rev = "79584d22b4f7e618a4db8b46c8b080269e8ab8ec" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[package]
+name = "smithplates-http-rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Generate Rust HTTP requests and clients from projected Smithy models"
+
+[dependencies]
+askama.workspace = true
+serde_json.workspace = true
+smithplates-http-core.workspace = true
+smithplates-http-rust-reqwest = { path = "crates/reqwest", version = "0.1.0" }
+smithplates-http-rust-ureq = { path = "crates/ureq", version = "0.1.0" }
+
+[build-dependencies]
+smithplates-codegen-assets = { git = "https://github.com/Smithplates/smithplates-codegen-core.git", rev = "04f21b26d62fc2afb1b004db53d2ec7bda6b12f9" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

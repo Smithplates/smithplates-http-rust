@@ -1,0 +1,644 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "example#ApiKey": {
+      "type": "operation",
+      "input": {
+        "target": "smithy.api#Unit"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#auth": [
+          "smithy.api#httpApiKeyAuth"
+        ],
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/api-key",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#Catalog": {
+      "type": "service",
+      "version": "2026-10-09",
+      "operations": [
+        {
+          "target": "example#ApiKey"
+        },
+        {
+          "target": "example#Cookie"
+        },
+        {
+          "target": "example#DeleteItem"
+        },
+        {
+          "target": "example#Echo"
+        },
+        {
+          "target": "example#GetItem"
+        },
+        {
+          "target": "example#Optional"
+        },
+        {
+          "target": "example#PutItem"
+        },
+        {
+          "target": "example#PutNested"
+        },
+        {
+          "target": "example#PutOptionalNested"
+        },
+        {
+          "target": "example#ReadHeaderOnly"
+        },
+        {
+          "target": "example#ReadHeaders"
+        },
+        {
+          "target": "example#Secured"
+        },
+        {
+          "target": "example#Transport"
+        }
+      ],
+      "errors": [
+        {
+          "target": "example#NotFound"
+        }
+      ],
+      "traits": {
+        "smithplates.codegen.http#httpCookieAuth": {
+          "name": "session"
+        },
+        "smithplates.codegen.http#httpService": {},
+        "smithy.api#auth": [
+          "smithy.api#httpBearerAuth",
+          "smithy.api#httpApiKeyAuth",
+          "smithplates.codegen.http#httpCookieAuth"
+        ],
+        "smithy.api#httpApiKeyAuth": {
+          "name": "X-API-Key",
+          "in": "header",
+          "scheme": "ApiKey"
+        },
+        "smithy.api#httpBearerAuth": {}
+      }
+    },
+    "example#Choice": {
+      "type": "union",
+      "members": {
+        "text": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#jsonName": "wireText"
+          }
+        },
+        "number": {
+          "target": "smithy.api#Integer"
+        }
+      }
+    },
+    "example#Conflict": {
+      "type": "structure",
+      "members": {
+        "message": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        }
+      },
+      "traits": {
+        "smithy.api#error": "client",
+        "smithy.api#httpError": 409
+      }
+    },
+    "example#Cookie": {
+      "type": "operation",
+      "input": {
+        "target": "smithy.api#Unit"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#auth": [
+          "smithplates.codegen.http#httpCookieAuth"
+        ],
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/cookie",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#Count": {
+      "type": "integer"
+    },
+    "example#DeleteItem": {
+      "type": "operation",
+      "input": {
+        "target": "example#DeleteItemInput"
+      },
+      "output": {
+        "target": "smithy.api#Unit"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "DELETE",
+          "uri": "/items/{id}",
+          "code": 204
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#DeleteItemInput": {
+      "type": "structure",
+      "members": {
+        "id": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#httpLabel": {},
+            "smithy.api#required": {}
+          }
+        }
+      }
+    },
+    "example#Echo": {
+      "type": "operation",
+      "input": {
+        "target": "example#Message"
+      },
+      "output": {
+        "target": "example#Message"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "POST",
+          "uri": "/echo",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#GetItem": {
+      "type": "operation",
+      "input": {
+        "target": "example#GetItemInput"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/items/{id}",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#GetItemInput": {
+      "type": "structure",
+      "members": {
+        "requestId": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#httpHeader": "X-Request-Id"
+          }
+        },
+        "id": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#httpLabel": {},
+            "smithy.api#required": {}
+          }
+        },
+        "filters": {
+          "target": "example#StringList",
+          "traits": {
+            "smithy.api#httpQuery": "filter"
+          }
+        }
+      },
+      "traits": {
+        "smithplates.codegen.http#httpStaticHeader": {
+          "name": "X-Contract",
+          "value": "catalog"
+        }
+      }
+    },
+    "example#HeaderOnlyOutput": {
+      "type": "structure",
+      "members": {
+        "count": {
+          "target": "smithy.api#Long",
+          "traits": {
+            "smithy.api#httpHeader": "X-Count",
+            "smithy.api#required": {}
+          }
+        }
+      }
+    },
+    "example#HeaderOutput": {
+      "type": "structure",
+      "members": {
+        "count": {
+          "target": "example#Count",
+          "traits": {
+            "smithy.api#httpHeader": "X-Count",
+            "smithy.api#required": {}
+          }
+        },
+        "trace": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#httpHeader": "X-Trace"
+          }
+        },
+        "value": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        }
+      },
+      "traits": {
+        "smithplates.codegen.http#httpStaticHeader": {
+          "name": "X-Contract",
+          "value": "catalog"
+        }
+      }
+    },
+    "example#Item": {
+      "type": "structure",
+      "members": {
+        "id": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        },
+        "displayName": {
+          "target": "example#Name",
+          "traits": {
+            "smithy.api#jsonName": "wireName",
+            "smithy.api#required": {}
+          }
+        },
+        "state": {
+          "target": "example#State",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        },
+        "type": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#jsonName": "type"
+          }
+        },
+        "choice": {
+          "target": "example#Choice"
+        }
+      }
+    },
+    "example#Message": {
+      "type": "structure",
+      "members": {
+        "value": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        }
+      },
+      "traits": {
+        "smithplates.codegen.http#httpStaticHeader": {
+          "name": "X-Contract",
+          "value": "catalog"
+        }
+      }
+    },
+    "example#Name": {
+      "type": "string"
+    },
+    "example#NestedInput": {
+      "type": "structure",
+      "members": {
+        "id": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#httpLabel": {},
+            "smithy.api#required": {}
+          }
+        },
+        "body": {
+          "target": "example#Item",
+          "traits": {
+            "smithy.api#httpPayload": {},
+            "smithy.api#nestedProperties": {},
+            "smithy.api#required": {}
+          }
+        }
+      }
+    },
+    "example#NotFound": {
+      "type": "structure",
+      "members": {
+        "message": {
+          "target": "smithy.api#String"
+        },
+        "reason": {
+          "target": "example#Reason",
+          "traits": {
+            "smithy.api#httpHeader": "X-Reason",
+            "smithy.api#required": {}
+          }
+        }
+      },
+      "traits": {
+        "smithplates.codegen.http#httpProblem": {
+          "type": "urn:problem:not-found",
+          "title": "Not found",
+          "code": 404
+        },
+        "smithy.api#error": "client",
+        "smithy.api#httpError": 404
+      }
+    },
+    "example#Optional": {
+      "type": "operation",
+      "input": {
+        "target": "smithy.api#Unit"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/optional",
+          "code": 200
+        },
+        "smithy.api#optionalAuth": {},
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#OptionalNestedInput": {
+      "type": "structure",
+      "members": {
+        "body": {
+          "target": "example#Item",
+          "traits": {
+            "smithy.api#httpPayload": {},
+            "smithy.api#jsonName": "payload",
+            "smithy.api#nestedProperties": {}
+          }
+        }
+      }
+    },
+    "example#PutItem": {
+      "type": "operation",
+      "input": {
+        "target": "example#PutItemInput"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "errors": [
+        {
+          "target": "example#Conflict"
+        }
+      ],
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "PUT",
+          "uri": "/items/{id}",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#PutItemInput": {
+      "type": "structure",
+      "members": {
+        "id": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#httpLabel": {},
+            "smithy.api#required": {}
+          }
+        },
+        "displayName": {
+          "target": "example#Name",
+          "traits": {
+            "smithy.api#jsonName": "wireName",
+            "smithy.api#required": {}
+          }
+        },
+        "state": {
+          "target": "example#State",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        },
+        "choice": {
+          "target": "example#Choice"
+        },
+        "metadata": {
+          "target": "example#StringMap"
+        },
+        "document": {
+          "target": "smithy.api#Document"
+        },
+        "count": {
+          "target": "smithy.api#Integer"
+        },
+        "active": {
+          "target": "smithy.api#Boolean"
+        },
+        "sequence": {
+          "target": "smithy.api#Long"
+        }
+      }
+    },
+    "example#PutNested": {
+      "type": "operation",
+      "input": {
+        "target": "example#NestedInput"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "PUT",
+          "uri": "/nested/{id}",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#PutOptionalNested": {
+      "type": "operation",
+      "input": {
+        "target": "example#OptionalNestedInput"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "PUT",
+          "uri": "/optional-nested",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#ReadHeaderOnly": {
+      "type": "operation",
+      "input": {
+        "target": "smithy.api#Unit"
+      },
+      "output": {
+        "target": "example#HeaderOnlyOutput"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/headers-only",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#ReadHeaders": {
+      "type": "operation",
+      "input": {
+        "target": "smithy.api#Unit"
+      },
+      "output": {
+        "target": "example#HeaderOutput"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/headers",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#Reason": {
+      "type": "string"
+    },
+    "example#Secured": {
+      "type": "operation",
+      "input": {
+        "target": "smithy.api#Unit"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/secured",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    },
+    "example#State": {
+      "type": "enum",
+      "members": {
+        "AVAILABLE": {
+          "target": "smithy.api#Unit",
+          "traits": {
+            "smithy.api#enumValue": "available"
+          }
+        },
+        "UNAVAILABLE": {
+          "target": "smithy.api#Unit",
+          "traits": {
+            "smithy.api#enumValue": "unavailable"
+          }
+        }
+      }
+    },
+    "example#StringList": {
+      "type": "list",
+      "member": {
+        "target": "smithy.api#String"
+      }
+    },
+    "example#StringMap": {
+      "type": "map",
+      "key": {
+        "target": "smithy.api#String"
+      },
+      "value": {
+        "target": "smithy.api#String"
+      }
+    },
+    "example#Transport": {
+      "type": "operation",
+      "input": {
+        "target": "smithy.api#Unit"
+      },
+      "output": {
+        "target": "example#Item"
+      },
+      "traits": {
+        "smithy.api#auth": [],
+        "smithy.api#http": {
+          "method": "GET",
+          "uri": "/transport",
+          "code": 200
+        },
+        "smithy.api#tags": [
+          "items"
+        ]
+      }
+    }
+  }
+}
