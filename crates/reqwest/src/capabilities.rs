@@ -2,7 +2,7 @@ use super::{PROBLEM, Prepared, UNIT, errors, has, identifier, members, target, w
 use crate::{View, model, name};
 use serde_json::Value;
 use smithplates_http_core::neutral;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 const UNSUPPORTED: &[&str] = &[
     "httpQueryParams",
@@ -57,7 +57,7 @@ pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> 
 }
 
 fn validate_models(v: &View<'_>) -> Result<(), String> {
-    let mut names = HashMap::new();
+    let mut names = HashSet::new();
     let mut register = |id: &str| -> Result<(), String> {
         let class = v.strategy.class(name(id));
         if !identifier(&class) {
@@ -69,18 +69,21 @@ fn validate_models(v: &View<'_>) -> Result<(), String> {
         ) {
             return Err(format!("reserved model name '{class}'; rename the shape"));
         }
-        if let Some(other) = names.insert(class.clone(), id.to_owned())
-            && other != id
-        {
+        if !names.insert(class.clone()) {
             return Err(format!(
                 "duplicate flat model name '{class}'; rename the shapes"
             ));
         }
         Ok(())
     };
+    // Each definition must appear once. A field may refer to it many times.
+    let mut known = HashSet::new();
     for id in v.models {
         register(id)?;
+        known.insert(id.clone());
         validate_members(v, id)?;
+    }
+    for id in v.models {
         // A field can name a model outside the selected namespace. Reserve
         // types used in this file, including those inside lists and maps.
         let shape = v.shape(id);
@@ -94,7 +97,8 @@ fn validate_models(v: &View<'_>) -> Result<(), String> {
                 if matches!(
                     v.shape(id)["type"].as_str(),
                     Some("structure" | "union" | "enum")
-                ) {
+                ) && known.insert(id.to_owned())
+                {
                     register(id)?;
                 }
             }

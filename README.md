@@ -56,8 +56,10 @@ An external override of `rust.http.client` with `targets: ["client"]`
 can choose its own method names, wire bindings and document responses.
 Selecting the bundled runtime also checks the transport contract. Model-only
 outputs check the names of selected models and the types their fields
-reference, including types from other namespaces. Service and authentication
-checks still apply.
+reference, including types from other namespaces. Repeated definitions in
+a tag group fail generation. Grouping a bundled client by model still
+checks all types its operations use. Service and authentication checks
+still apply.
 
 For in-process generation, pass the same two JSON values and the directory
 used to resolve relative template paths:

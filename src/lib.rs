@@ -35,6 +35,10 @@ pub fn generate(
 struct Rust;
 
 impl Renderer for Rust {
+    fn uses_model_group(&self, template: &str) -> bool {
+        template == "models/models.ssp"
+    }
+
     fn client_variant(&self, template: &str, variant: &str) -> Option<&'static str> {
         match (template, variant) {
             ("bindings.ssp" | "ureq/client.ssp", "ureq.sync") => Some("ureq.sync"),

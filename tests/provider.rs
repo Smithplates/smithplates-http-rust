@@ -292,6 +292,71 @@ fn model_names_are_local_to_the_selected_namespaces() {
 }
 
 #[test]
+fn classpath_groups_cannot_emit_a_model_twice_or_hide_client_types() {
+    let mut custom = BACKEND;
+    custom.asset = |key| match key {
+        "groups/outputs.json" => Some(
+            br#"{"variants":{"reqwest":[{
+            "id":"groups.models","overrides":"rust.http.models",
+            "artifactKind":"src","template":"models/models.ssp",
+            "outputPath":"{{rootNamespaceDir}}/models.rs",
+            "binding":{"type":"model","groupBy":"tag"}
+        },{
+            "id":"groups.client","overrides":"rust.http.client",
+            "artifactKind":"src","template":"client.ssp",
+            "outputPath":"{{rootNamespaceDir}}/client.rs",
+            "binding":{"type":"model","groupBy":"all","filters":["untagged"]}
+        }]}}"#,
+        ),
+        _ => (BACKEND.asset)(key),
+    };
+    let root = Path::new(".");
+    let mut settings = fixture("async");
+    settings["rust"]["http"]["client"]["additionalTemplatesDirectory"] = "classpath:groups".into();
+    let mut tagged = fixture("mixed");
+    tagged["shapes"]["example#SnapshotOutput"]["traits"]["smithy.api#tags"] =
+        json!(["snapshot", "snapshot"]);
+    let mut files = fixture("files");
+    files["shapes"]["example#IndexInput"]["traits"]["smithy.api#tags"] = json!(["other"]);
+    let invalid = serde_json::from_str(
+        &files
+            .to_string()
+            .replace("example#IndexInput", "example#_200Input"),
+    )
+    .unwrap();
+    for (targets, model, message) in [
+        (
+            json!(["models"]),
+            &tagged,
+            "duplicate flat model name 'SnapshotOutput'",
+        ),
+        (
+            json!(["models", "runtime"]),
+            &tagged,
+            "duplicate flat model name 'SnapshotOutput'",
+        ),
+        (
+            json!(["client"]),
+            &invalid,
+            "invalid or reserved Rust input name '200Input'",
+        ),
+    ] {
+        let target = targets[0].as_str().unwrap();
+        let path = format!("src/files/{target}.rs");
+        settings["rust"]["http"]["outputs"][0]["targets"] = targets;
+        let error = smithplates_http_core::generate(custom, model, &settings, root).unwrap_err();
+        assert!(error.message.contains(message), "{error}");
+        let info = smithplates_http_core::inspect(custom, model, &settings, root, &path);
+        assert_eq!(info.unwrap_err().message, error.message);
+    }
+    settings["rust"]["http"]["outputs"][0]["targets"] = json!(["client"]);
+    let expected = generate(&files, &fixture("async"), root).unwrap().artifacts;
+    let result = smithplates_http_core::generate(custom, &files, &settings, root).unwrap();
+    let path = Path::new("src/files/client.rs");
+    assert_eq!(result.artifacts[path], expected[path]);
+}
+
+#[test]
 fn filtered_models_check_names_in_field_types() {
     let mut model = fixture("mixed");
     let shapes = &mut model["shapes"];
@@ -333,7 +398,7 @@ fn filtered_models_check_names_in_field_types() {
 
 #[test]
 fn reqwest_get_inputs_use_the_selected_model_namespaces() {
-    let model = serde_json::from_str(
+    let mut model = serde_json::from_str(
         &fixture("files")
             .to_string()
             .replace("example#FileInput", "incoming#Task_Record")
@@ -354,6 +419,34 @@ fn reqwest_get_inputs_use_the_selected_model_namespaces() {
     assert!(text.contains("pub fallback:") && !text.contains("pub folder:"));
     let info = smithplates_http_core::inspect(BACKEND, &model, &settings, root, path).unwrap();
     assert_eq!(info[0]["values"]["id"], "rust.http.models");
+
+    model["shapes"]["outgoing#TaskRecord"]["traits"]["smithy.api#tags"] = json!(["task", "task"]);
+    let mut custom = BACKEND;
+    custom.asset = |key| match key {
+        "group/outputs.json" => Some(
+            br#"{"shared":[{
+            "id":"group.models","overrides":"rust.http.models",
+            "artifactKind":"src","template":"models/models.ssp",
+            "outputPath":"{{rootNamespaceDir}}/models.rs",
+            "binding":{"type":"model","groupBy":"all"}
+        },{
+            "id":"group.helper","artifactKind":"src","template":"helper.rs",
+            "outputPath":"{{rootNamespaceDir}}/helper.rs",
+            "binding":{"type":"model","groupBy":"tag"}
+        }]}"#,
+        ),
+        "group/helper.rs" => Some(b"// helper"),
+        _ => (BACKEND.asset)(key),
+    };
+    settings["rust"]["http"]["client"]["additionalTemplatesDirectory"] = "classpath:group".into();
+    let result = smithplates_http_core::generate(custom, &model, &settings, root).unwrap();
+    assert_eq!(result.artifacts[Path::new(path)], files[Path::new(path)]);
+    assert_eq!(
+        result.artifacts[Path::new("src/files/helper.rs")],
+        b"// helper"
+    );
+    let info = smithplates_http_core::inspect(custom, &model, &settings, root, path).unwrap();
+    assert_eq!(info[0]["values"]["id"], "group.models");
 }
 
 #[test]
