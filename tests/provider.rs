@@ -292,6 +292,46 @@ fn model_names_are_local_to_the_selected_namespaces() {
 }
 
 #[test]
+fn filtered_models_check_names_in_field_types() {
+    let mut model = fixture("mixed");
+    let shapes = &mut model["shapes"];
+    shapes["example#Refresh"]["output"] = json!({"target":"outgoing#TaskRecord"});
+    shapes["example#Refresh"]["traits"]["smithy.api#http"]["code"] = 200.into();
+    shapes["outgoing#TaskRecord"] = json!({"type":"structure","members":{}});
+    shapes["incoming#Task_Record"] = json!({"type":"structure","members":{}});
+    shapes["incoming#Records"] = json!({"type":"list","member":{"target":"incoming#Task_Record"}});
+    shapes["incoming#ById"] = json!({"type":"map","key":{"target":"smithy.api#String"},
+        "value":{"target":"incoming#Records"}});
+    shapes["scalar#Task_Record"] = json!({"type":"string"});
+    let mut settings = fixture("async");
+    settings["rust"]["http"]["outputs"][0]["targets"] = json!(["models"]);
+    settings["rust"]["http"]["outputs"][0]["namespaces"] = json!(["outgoing"]);
+    let root = Path::new(".");
+    let path = "src/files/models.rs";
+    for id in ["incoming#Task_Record", "incoming#ById"] {
+        model["shapes"]["outgoing#TaskRecord"]["members"]["request"] = json!({"target":id});
+        let error = generate(&model, &settings, root).unwrap_err();
+        assert!(
+            error
+                .message
+                .contains("duplicate flat model name 'TaskRecord'"),
+            "{error}"
+        );
+        let info = smithplates_http_core::inspect(BACKEND, &model, &settings, root, path);
+        assert_eq!(info.unwrap_err().message, error.message);
+    }
+    // Scalar aliases resolve to primitives and do not introduce a Rust model name.
+    model["shapes"]["outgoing#TaskRecord"]["members"]["request"]["target"] =
+        "scalar#Task_Record".into();
+    let files = generate(&model, &settings, root).unwrap().artifacts;
+    assert!(
+        std::str::from_utf8(&files[Path::new(path)])
+            .unwrap()
+            .contains("Option<String>")
+    );
+}
+
+#[test]
 fn reqwest_get_inputs_use_the_selected_model_namespaces() {
     let model = serde_json::from_str(
         &fixture("files")
@@ -559,6 +599,41 @@ fn classpath_overrides_reuse_the_get_renderer_in_either_directory() {
             assert_eq!(info[0]["values"]["id"], bindings);
         }
     }
+}
+
+#[test]
+fn bindings_variant_can_append_the_ureq_client_page() {
+    let model = serde_json::from_str(
+        &fixture("files")
+            .to_string()
+            .replace("example#Contents", "example#_200Response"),
+    )
+    .unwrap();
+    let root = Path::new(".");
+    let mut settings = fixture("bindings");
+    settings["rust"]["http"]["client"]["additionalTemplatesDirectory"] =
+        "classpath:alternate".into();
+    let mut custom = BACKEND;
+    custom.asset = |key| match key {
+        "alternate/outputs.json" => Some(
+            br#"{"variants":{"bindings":[{
+            "id":"alternate.client","artifactKind":"src","template":"ureq/client.ssp",
+            "outputPath":"{{rootNamespaceDir}}/client.rs","binding":{"type":"service"}
+        }]}}"#,
+        ),
+        _ => (BACKEND.asset)(key),
+    };
+    let files = smithplates_http_core::generate(custom, &model, &settings, root)
+        .unwrap()
+        .artifacts;
+    let expected = generate(&model, &fixture("sync"), root).unwrap().artifacts;
+    let path = "src/files/client.rs";
+    assert_eq!(files.len(), 2);
+    for name in [BINDINGS, path] {
+        assert_eq!(files[Path::new(name)], expected[Path::new(name)]);
+    }
+    let info = smithplates_http_core::inspect(custom, &model, &settings, root, path).unwrap();
+    assert_eq!(info[0]["values"]["id"], "alternate.client");
 }
 
 #[test]

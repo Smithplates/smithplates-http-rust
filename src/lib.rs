@@ -38,7 +38,7 @@ impl Renderer for Rust {
     fn client_variant(&self, template: &str, variant: &str) -> Option<&'static str> {
         match (template, variant) {
             ("bindings.ssp" | "ureq/client.ssp", "ureq.sync") => Some("ureq.sync"),
-            ("bindings.ssp", "bindings") => Some("bindings"),
+            ("bindings.ssp" | "ureq/client.ssp", "bindings") => Some("bindings"),
             _ => None,
         }
     }

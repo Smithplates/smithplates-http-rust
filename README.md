@@ -55,8 +55,9 @@ and `runtime.rs`. The bundled GET clients select their own [deck](resources/rust
 An external override of `rust.http.client` with `targets: ["client"]`
 can choose its own method names, wire bindings and document responses.
 Selecting the bundled runtime also checks the transport contract. Model-only
-outputs check flat names within the selected namespaces. Service and
-authentication checks still apply.
+outputs check the names of selected models and the types their fields
+reference, including types from other namespaces. Service and authentication
+checks still apply.
 
 For in-process generation, pass the same two JSON values and the directory
 used to resolve relative template paths:

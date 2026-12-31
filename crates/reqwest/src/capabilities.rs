@@ -1,7 +1,8 @@
 use super::{PROBLEM, Prepared, UNIT, errors, has, identifier, members, target, wire};
 use crate::{View, model, name};
 use serde_json::Value;
-use std::collections::HashSet;
+use smithplates_http_core::neutral;
+use std::collections::{HashMap, HashSet};
 
 const UNSUPPORTED: &[&str] = &[
     "httpQueryParams",
@@ -52,8 +53,12 @@ pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> 
             v.service
         ));
     }
-    let mut names = HashSet::new();
-    for id in v.models {
+    validate_models(v)
+}
+
+fn validate_models(v: &View<'_>) -> Result<(), String> {
+    let mut names = HashMap::new();
+    let mut register = |id: &str| -> Result<(), String> {
         let class = v.strategy.class(name(id));
         if !identifier(&class) {
             return Err(format!("{id}: invalid Rust model name '{class}'"));
@@ -64,12 +69,36 @@ pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> 
         ) {
             return Err(format!("reserved model name '{class}'; rename the shape"));
         }
-        if !names.insert(class.clone()) {
+        if let Some(other) = names.insert(class.clone(), id.to_owned())
+            && other != id
+        {
             return Err(format!(
                 "duplicate flat model name '{class}'; rename the shapes"
             ));
         }
+        Ok(())
+    };
+    for id in v.models {
+        register(id)?;
         validate_members(v, id)?;
+        // A field can name a model outside the selected namespace. Reserve
+        // types used in this file, including those inside lists and maps.
+        let shape = v.shape(id);
+        if shape["type"] == "enum" {
+            continue;
+        }
+        for (_, member) in members(shape) {
+            let ty = neutral::resolve_member_type(v.model, member, false)?;
+            for reference in ty.direct_refs() {
+                let id = reference.as_str();
+                if matches!(
+                    v.shape(id)["type"].as_str(),
+                    Some("structure" | "union" | "enum")
+                ) {
+                    register(id)?;
+                }
+            }
+        }
     }
     Ok(())
 }
