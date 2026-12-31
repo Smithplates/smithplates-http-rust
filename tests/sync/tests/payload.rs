@@ -7,6 +7,16 @@ mod wire;
 use wire::{BLOB, JSON, check, input, server};
 
 #[test]
+fn invalid_base_paths_fail_at_construction() {
+    for base in wire::invalid_bases() {
+        assert_eq!(
+            Client::new(base).unwrap_err(),
+            TransportError::InvalidBaseUrl
+        );
+    }
+}
+
+#[test]
 fn undeclared_status_precedes_body_checks() {
     for (url, capture) in wire::undeclared_status() {
         let client = Client::new(&url).unwrap();

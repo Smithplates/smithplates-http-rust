@@ -1,6 +1,7 @@
 use super::{PROBLEM, Prepared, UNIT, errors, has, identifier, members, target, wire};
 use crate::{View, model, name};
 use serde_json::Value;
+use smithplates_http_core::{external::Programs, http_validate, neutral};
 use std::collections::HashSet;
 
 const UNSUPPORTED: &[&str] = &[
@@ -20,7 +21,11 @@ const UNSUPPORTED: &[&str] = &[
     "enum",
 ];
 
-pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> {
+pub(super) fn validate(
+    v: &View<'_>,
+    programs: &Programs<'_>,
+    prepared: &Prepared,
+) -> Result<(), String> {
     let client = &v.settings["http"]["client"];
     if client["mode"].as_str().is_some_and(|mode| mode != "async")
         || client["httpLibrary"]
@@ -42,8 +47,11 @@ pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> 
     {
         return Err("non-JSON media types are unsupported".into());
     }
-    validate_graph(v, prepared)?;
-    if v.models.is_empty() {
+    validate_graph(v, programs, prepared, &selected[0].operations)?;
+    // A copied alias checks the service without defining any models itself.
+    if v.models.is_empty()
+        && (!v.template.is_empty() || model::reachable(v.model, &selected)?.is_empty())
+    {
         return Err("at least one input/output model is required".into());
     }
     if v.operations.is_empty() {
@@ -52,8 +60,12 @@ pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> 
             v.service
         ));
     }
+    validate_models(v)
+}
+
+fn validate_models(v: &View<'_>) -> Result<(), String> {
     let mut names = HashSet::new();
-    for id in v.models {
+    let mut register = |id: &str| -> Result<(), String> {
         let class = v.strategy.class(name(id));
         if !identifier(&class) {
             return Err(format!("{id}: invalid Rust model name '{class}'"));
@@ -69,7 +81,35 @@ pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> 
                 "duplicate flat model name '{class}'; rename the shapes"
             ));
         }
+        Ok(())
+    };
+    // Each definition must appear once. A field may refer to it many times.
+    let mut known = HashSet::new();
+    for id in v.models {
+        register(id)?;
+        known.insert(id.clone());
         validate_members(v, id)?;
+    }
+    for id in v.models {
+        // A field can name a model outside the selected namespace. Reserve
+        // types used in this file, including those inside lists and maps.
+        let shape = v.shape(id);
+        if shape["type"] == "enum" {
+            continue;
+        }
+        for (_, member) in members(shape) {
+            let ty = neutral::resolve_member_type(v.model, member, false)?;
+            for reference in ty.direct_refs() {
+                let id = reference.as_str();
+                if matches!(
+                    v.shape(id)["type"].as_str(),
+                    Some("structure" | "union" | "enum")
+                ) && known.insert(id.to_owned())
+                {
+                    register(id)?;
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -98,11 +138,43 @@ fn check_traits(id: &str, shape: &Value) -> Result<(), String> {
 
 // Walk the original references before rendering types. Collections may themselves
 // be recursive, and aliases and resource members need the same trait checks.
-fn validate_graph(v: &View<'_>, prepared: &Prepared) -> Result<(), String> {
+fn validate_graph(
+    v: &View<'_>,
+    programs: &Programs<'_>,
+    prepared: &Prepared,
+    selected: &[String],
+) -> Result<(), String> {
+    // Exempt checked GET wrappers only as roots of the shared models deck.
+    // References from other operations, errors or members still need JSON checks.
+    let mut checked_roots = HashSet::new();
+    let group = (v.operations != selected).then(|| v.operations.iter().collect::<HashSet<_>>());
+    for id in selected {
+        if !prepared.payloads.contains_key(id) {
+            // A client grouped by operation still sees models from sibling
+            // groups. Check their GET contract without emitting their methods.
+            if group.as_ref().is_none_or(|ids| ids.contains(id)) {
+                continue;
+            }
+            let Some(op) = programs.operation(v.service, id) else {
+                continue;
+            };
+            if op.response.payload().is_none() {
+                continue;
+            }
+            http_validate::rust_get(op, true)?;
+        }
+        let operation = v.shape(id);
+        for side in ["input", "output"] {
+            if let Some(reference) = operation.get(side) {
+                checked_roots.insert(target(reference)?);
+            }
+        }
+    }
     let mut stack = Vec::new();
-    // Hosts using the shared models deck may include additional model roots.
-    if prepared.payloads.is_empty() {
-        stack.extend(v.models.iter().map(|id| (id.as_str(), false)));
+    for id in v.models {
+        if !checked_roots.contains(id.as_str()) {
+            stack.push((id.as_str(), false));
+        }
     }
     stack.extend(v.operations.iter().map(|id| (id.as_str(), false)));
     stack.push((v.service, false));
@@ -145,8 +217,6 @@ fn validate_graph(v: &View<'_>, prepared: &Prepared) -> Result<(), String> {
                         stack.push((target(reference)?, false));
                     }
                 }
-                // The provider has already checked both sides of payload operations.
-                // Follow every other use of those shapes, including nested members.
                 let ordinary = !prepared.payloads.contains_key(id);
                 if ordinary && let Some(input) = shape.get("input") {
                     stack.push((target(input)?, false));

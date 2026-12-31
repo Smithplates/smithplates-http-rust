@@ -49,6 +49,18 @@ publication. Select one `@httpService` per output. Use `services` or `tags`
 on an output entry to narrow the selection. Each operation needs `@http`
 and at least one `@tags` value.
 
+For a replacement client, `additionalTemplatesDirectory` can point to
+`classpath:rust/src/http/client` to include the shared reqwest `mod.rs`
+and `runtime.rs`. The bundled GET clients select their own [deck](resources/rust/src/http/client/get.json).
+An external override of `rust.http.client` with `targets: ["client"]`
+can choose its own method names, wire bindings and document responses.
+Selecting the bundled runtime also checks the transport contract. Model-only
+outputs check the names of selected models and the types their fields
+reference, including types from other namespaces. Repeated definitions in
+a tag group fail generation. Grouping a bundled client by model still
+checks all types its operations use. Service and authentication checks
+still apply.
+
 For in-process generation, pass the same two JSON values and the directory
 used to resolve relative template paths:
 
