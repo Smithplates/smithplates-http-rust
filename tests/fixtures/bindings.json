@@ -1,0 +1,9 @@
+{
+  "rust": {
+    "http": {
+      "rootNamespace": "files",
+      "client": { "bindingsOnly": true },
+      "outputs": [{ "sourceOutputDir": "src", "testOutputDir": "tests" }]
+    }
+  }
+}

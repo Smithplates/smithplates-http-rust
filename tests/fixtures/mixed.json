@@ -1,0 +1,43 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "example#Inventory": {
+      "type": "service",
+      "version": "1",
+      "traits": { "smithplates.codegen.http#httpService": {} },
+      "operations": [{ "target": "example#Snapshot" }, { "target": "example#Refresh" }],
+      "errors": [{ "target": "example#Unavailable" }]
+    },
+    "example#Snapshot": {
+      "type": "operation",
+      "input": { "target": "smithy.api#Unit" },
+      "output": { "target": "example#SnapshotOutput" },
+      "traits": {
+        "smithy.api#tags": ["snapshot"],
+        "smithy.api#http": { "method": "GET", "uri": "/snapshot" }
+      }
+    },
+    "example#SnapshotOutput": {
+      "type": "structure",
+      "members": {
+        "snapshot": { "target": "smithy.api#Document", "traits": { "smithy.api#httpPayload": {}, "smithy.api#required": {} } }
+      }
+    },
+    "example#Refresh": {
+      "type": "operation",
+      "input": { "target": "smithy.api#Unit" },
+      "output": { "target": "smithy.api#Unit" },
+      "traits": {
+        "smithy.api#tags": ["refresh"],
+        "smithy.api#http": { "method": "POST", "uri": "/refresh", "code": 204 }
+      }
+    },
+    "example#Unavailable": {
+      "type": "structure",
+      "traits": { "smithy.api#error": "server", "smithy.api#httpError": 503 },
+      "members": {
+        "reason": { "target": "smithy.api#String", "traits": { "smithy.api#required": {} } }
+      }
+    }
+  }
+}

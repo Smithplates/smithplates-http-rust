@@ -1,0 +1,16 @@
+[package]
+name = "smithplates-http-rust-reqwest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Async reqwest adapter for the Smithplates Rust HTTP generator"
+
+[dependencies]
+askama = { workspace = true, features = ["config"] }
+serde_json.workspace = true
+smithplates-http-core.workspace = true
+
+[lints]
+workspace = true

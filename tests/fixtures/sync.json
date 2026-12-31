@@ -1,0 +1,9 @@
+{
+  "rust": {
+    "http": {
+      "rootNamespace": "files",
+      "client": { "httpLibrary": "ureq", "mode": "sync" },
+      "outputs": [{ "sourceOutputDir": "src", "testOutputDir": "tests" }]
+    }
+  }
+}

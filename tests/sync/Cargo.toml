@@ -1,0 +1,16 @@
+[package]
+name = "smithplates-sync-client-tests"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[workspace]
+
+[dependencies]
+ureq = { version = "=3.5.1", default-features = false, features = ["rustls"] }
+serde_json = "=1.0.151"
+
+[lints.rust]
+warnings = "deny"
+unsafe_code = "forbid"

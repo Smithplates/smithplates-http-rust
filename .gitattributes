@@ -1,0 +1,4 @@
+templates/** text eol=lf
+resources/** text eol=lf
+crates/ureq/src/runtime.rs text eol=lf
+tests/** text=auto eol=lf

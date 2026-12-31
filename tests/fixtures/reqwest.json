@@ -1,0 +1,16 @@
+{
+    "rust": {
+        "http": {
+            "rootNamespace": "example",
+            "client": {
+                "httpLibrary": "reqwest"
+            },
+            "outputs": [
+                {
+                    "sourceOutputDir": "src/generated",
+                    "testOutputDir": "test"
+                }
+            ]
+        }
+    }
+}
