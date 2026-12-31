@@ -1,4 +1,4 @@
-use super::{PROBLEM, render, service_contract};
+use super::{PROBLEM, Payload, Prepared, render, service_contract};
 use crate::{View, model};
 use serde_json::{Value, json};
 use smithplates_http_core::{Strategy, external};
@@ -20,6 +20,17 @@ fn sample() -> Value {
 }
 
 fn generate(shapes: &Value, output: Value, template: &str) -> Result<String, String> {
+    compare_pages(shapes, output, template, |v, _| {
+        render(v, &mut service_contract(v)?, &Prepared::default())
+    })
+}
+
+fn compare_pages(
+    shapes: &Value,
+    output: Value,
+    template: &str,
+    page: fn(&View<'_>, &mut ()) -> Result<String, String>,
+) -> Result<String, String> {
     let model = model::normalize(&json!({"smithy":"2.0","shapes":shapes}))?;
     let services = model::services(&model, model::HTTP)?;
     let selected = model::select(&model, &services, &output);
@@ -46,9 +57,7 @@ fn generate(shapes: &Value, output: Value, template: &str) -> Result<String, Str
         strategy: &Strategy::new("rust")?,
         root: Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
     };
-    external::compare_pages(view, |v, _: &mut ()| {
-        render(v, &mut service_contract(v)?, &Default::default())
-    })
+    external::compare_pages(view, page)
 }
 
 fn reject(shapes: &Value, diagnostic: &str) {
@@ -67,6 +76,104 @@ fn service_selection_and_unreachable_shapes() {
     for selector in ["Service", "demo#Service"] {
         let client = generate(&shapes, json!({"services":[selector]}), "client.ssp").unwrap();
         assert!(client.contains("\"demo#Service\""));
+    }
+}
+
+fn get_with_sql_row() -> Value {
+    let mut shapes = sample();
+    shapes["demo#Send"]["traits"]["smithy.api#http"] = json!({"method":"GET","uri":"/item"});
+    shapes["demo#Input"]["members"]["accept"] = json!({
+        "target":"smithy.api#String",
+        "traits":{"smithy.api#httpHeader":"Accept","smithy.api#default":"application/json"}
+    });
+    shapes["demo#Output"]["members"]["item"] = json!({
+        "target":"smithy.api#Blob","traits":{"smithy.api#httpPayload":{},"smithy.api#required":{}}
+    });
+    shapes["sql#Row"] =
+        json!({"type":"structure","members":{"value":{"target":"smithy.api#String"}}});
+    shapes
+}
+
+fn shared_models(shapes: &Value) -> Result<String, String> {
+    compare_pages(shapes, json!({}), "models/models.ssp", |v, _| {
+        let mut models = v.models.to_vec();
+        models.push("sql#Row".into());
+        let view = View {
+            models: &models,
+            role: "sql",
+            variant: "postgres",
+            ..*v
+        };
+        let mut programs = service_contract(&view)?;
+        let mut prepared = Prepared::default();
+        let response = &programs.operation(v.service, "demo#Send").unwrap().response;
+        prepared.payloads.insert(
+            "demo#Send".into(),
+            Payload {
+                field: "item".into(),
+                blob: response.blob(),
+            },
+        );
+        render(&view, &mut programs, &prepared)
+    })
+}
+
+#[test]
+fn checked_get_payloads_still_validate_additional_model_roots() {
+    let mut shapes = get_with_sql_row();
+    shapes["sql#State"] = json!({"type":"intEnum","members":{
+        "NEW":{"target":"smithy.api#Unit","traits":{"smithy.api#enumValue":1}}
+    }});
+    for (target, ty) in [
+        ("smithy.api#Document", "serde_json::Value"),
+        ("smithy.api#Blob", "Vec<u8>"),
+    ] {
+        shapes["demo#Output"]["members"]["item"]["target"] = target.into();
+        let models = shared_models(&shapes).unwrap();
+        assert!(models.contains("pub struct Row"));
+        assert!(models.contains("pub accept: Option<String>"));
+        assert!(models.contains(&format!("pub item: {ty}")));
+    }
+    for (target, diagnostic) in [
+        ("sql#State", "sql#State: unsupported intEnum"),
+        (
+            "demo#Input",
+            "demo#Input$accept: unsupported @smithy.api#default",
+        ),
+        ("demo#Output", "demo#Output$item: raw @httpPayload"),
+        ("smithy.api#Blob", "smithy.api#Blob: unsupported blob"),
+        ("sql#Row", "sql#Row: recursive models are unsupported"),
+    ] {
+        shapes["sql#Row"]["members"]["value"]["target"] = target.into();
+        let error = shared_models(&shapes).unwrap_err();
+        assert!(error.contains(diagnostic), "expected {diagnostic}: {error}");
+    }
+}
+
+#[test]
+fn checked_get_roots_are_validated_on_ordinary_and_error_edges() {
+    let mut shapes = get_with_sql_row();
+    shapes["demo#Service"]["operations"] = json!([{"target":"demo#Send"},{"target":"demo#Save"}]);
+    shapes["demo#Save"] = json!({
+        "type":"operation","input":{"target":"demo#Input"},
+        "traits":{"smithy.api#tags":["save"],"smithy.api#http":{"method":"POST","uri":"/save"}}
+    });
+    let error = shared_models(&shapes).unwrap_err();
+    assert!(
+        error.contains("demo#Input$accept: unsupported @smithy.api#default"),
+        "{error}"
+    );
+
+    for owner in ["demo#Send", "demo#Service"] {
+        let mut shapes = get_with_sql_row();
+        shapes[owner]["errors"] = json!([{"target":"demo#Output"}]);
+        shapes["demo#Output"]["traits"] =
+            json!({"smithy.api#error":"client","smithy.api#httpError":400});
+        let error = shared_models(&shapes).unwrap_err();
+        assert!(
+            error.contains("demo#Output: response payload wrappers are unsupported"),
+            "{error}"
+        );
     }
 }
 

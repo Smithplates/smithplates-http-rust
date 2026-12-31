@@ -9,15 +9,13 @@ use wire::{BLOB, JSON, check, input, server};
 #[test]
 fn validate_payload_bases_before_url_normalization() {
     use smithplates_rust_client_tests::generated::client::Client as Catalog;
-    for base in [
-        "http://host/api/../v2",
-        "http://host/api/./v2",
-        "http://host/%2e%2e/v2",
-    ] {
+    for base in wire::invalid_bases() {
         assert!(matches!(
             Client::new(base),
             Err(TransportError::InvalidBaseUrl)
         ));
+    }
+    for base in wire::DOT_SEGMENTS {
         assert!(Catalog::new(base).is_ok());
     }
 }

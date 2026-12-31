@@ -35,9 +35,16 @@ pub fn generate(
 struct Rust;
 
 impl Renderer for Rust {
+    fn client_variant(&self, template: &str, variant: &str) -> Option<&'static str> {
+        match (template, variant) {
+            ("bindings.ssp" | "ureq/client.ssp", "ureq.sync") => Some("ureq.sync"),
+            ("bindings.ssp", "bindings") => Some("bindings"),
+            _ => None,
+        }
+    }
+
     fn validate(&self, v: &View<'_>, programs: &Programs<'_>) -> Result<(), String> {
-        let client = &v.settings["http"]["client"];
-        let get_only = client["bindingsOnly"] == true || client["httpLibrary"] == "ureq";
+        let get_only = matches!(v.variant, "bindings" | "ureq.sync");
         bindings::validate(v, programs, !get_only).map_err(|e| {
             // Preserve the diagnostic of the first bundled page that checks this service.
             let targets = core_http::model::selector(v.output, "targets");

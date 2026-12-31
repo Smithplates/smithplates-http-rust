@@ -7,6 +7,24 @@ use std::time::Duration;
 
 pub const JSON: &[u8] = br#"{"name":"item"}"#;
 pub const BLOB: &[u8] = b"\0\xff\x80\xfe";
+pub const DOT_SEGMENTS: [&str; 3] = [
+    "http://host/api/../v2",
+    "http://host/api/./v2",
+    "http://host/%2e%2e/v2",
+];
+
+pub fn invalid_bases() -> impl Iterator<Item = &'static str> {
+    DOT_SEGMENTS.into_iter().chain([
+        "http://host/path%20fragment",
+        "http://host/api/[value]",
+        "http://bad_host/",
+        "http://-host/",
+        "https://[invalid]/",
+        "http://host:+80/",
+        "http://[::1]extra:80/",
+        "HTTPS://host/api",
+    ])
+}
 
 pub fn input(binary: bool) -> FileInput {
     FileInput {

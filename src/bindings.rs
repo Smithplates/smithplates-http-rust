@@ -137,6 +137,9 @@ fn build<'a>(v: &View<'_>, programs: &Programs<'a>, models: bool) -> Result<Requ
     let mut operations = Vec::new();
     let mut labels = false;
     let mut headers = false;
+    // Reqwest references the selected serde models. Standalone constructors
+    // define all their input types in the bindings module.
+    let selected = models.then(|| v.models.iter().map(String::as_str).collect::<HashSet<_>>());
     for id in v.operations {
         let op = programs
             .operation(v.service, id)
@@ -144,13 +147,20 @@ fn build<'a>(v: &View<'_>, programs: &Programs<'a>, models: bool) -> Result<Requ
         if models && op.response.payload().is_none() {
             continue;
         }
+        // A custom deck can either replace or append a bundled page.
+        // Require the GET contract whenever we actually use its constructors.
+        smithplates_http_core::http_validate::rust_get(op, models)?;
         let get = operation(v, op).map_err(|e| format!("{id}: {e}"))?;
         if !methods.insert(get.method.clone()) {
             return Err(format!("{id}: duplicate Rust operation '{}'", get.method));
         }
         labels |= get.segments.iter().any(|part| part.literal.is_none());
         headers |= !get.headers.is_empty();
-        if let Some(class) = &get.input {
+        if let Some(class) = &get.input
+            && selected
+                .as_ref()
+                .is_none_or(|ids| ids.contains(op.request.id))
+        {
             match classes.insert(class.clone(), op.request.id) {
                 Some(other) if other != op.request.id => {
                     return Err(format!("{id}: duplicate Rust input name '{class}'"));

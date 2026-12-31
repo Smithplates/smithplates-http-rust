@@ -99,10 +99,25 @@ fn check_traits(id: &str, shape: &Value) -> Result<(), String> {
 // Walk the original references before rendering types. Collections may themselves
 // be recursive, and aliases and resource members need the same trait checks.
 fn validate_graph(v: &View<'_>, prepared: &Prepared) -> Result<(), String> {
+    // Exempt checked GET wrappers only as roots of the shared models deck.
+    // References from other operations, errors or members still need JSON checks.
+    let mut checked_roots = HashSet::new();
+    for id in v.operations {
+        if !prepared.payloads.contains_key(id) {
+            continue;
+        }
+        let operation = v.shape(id);
+        for side in ["input", "output"] {
+            if let Some(reference) = operation.get(side) {
+                checked_roots.insert(target(reference)?);
+            }
+        }
+    }
     let mut stack = Vec::new();
-    // Hosts using the shared models deck may include additional model roots.
-    if prepared.payloads.is_empty() {
-        stack.extend(v.models.iter().map(|id| (id.as_str(), false)));
+    for id in v.models {
+        if !checked_roots.contains(id.as_str()) {
+            stack.push((id.as_str(), false));
+        }
     }
     stack.extend(v.operations.iter().map(|id| (id.as_str(), false)));
     stack.push((v.service, false));
@@ -145,8 +160,6 @@ fn validate_graph(v: &View<'_>, prepared: &Prepared) -> Result<(), String> {
                         stack.push((target(reference)?, false));
                     }
                 }
-                // The provider has already checked both sides of payload operations.
-                // Follow every other use of those shapes, including nested members.
                 let ordinary = !prepared.payloads.contains_key(id);
                 if ordinary && let Some(input) = shape.get("input") {
                     stack.push((target(input)?, false));
