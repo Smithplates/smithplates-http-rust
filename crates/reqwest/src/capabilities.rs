@@ -1,7 +1,7 @@
 use super::{PROBLEM, Prepared, UNIT, errors, has, identifier, members, target, wire};
 use crate::{View, model, name};
 use serde_json::Value;
-use smithplates_http_core::neutral;
+use smithplates_http_core::{external::Programs, http_validate, neutral};
 use std::collections::HashSet;
 
 const UNSUPPORTED: &[&str] = &[
@@ -21,7 +21,11 @@ const UNSUPPORTED: &[&str] = &[
     "enum",
 ];
 
-pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> {
+pub(super) fn validate(
+    v: &View<'_>,
+    programs: &Programs<'_>,
+    prepared: &Prepared,
+) -> Result<(), String> {
     let client = &v.settings["http"]["client"];
     if client["mode"].as_str().is_some_and(|mode| mode != "async")
         || client["httpLibrary"]
@@ -43,8 +47,11 @@ pub(super) fn validate(v: &View<'_>, prepared: &Prepared) -> Result<(), String> 
     {
         return Err("non-JSON media types are unsupported".into());
     }
-    validate_graph(v, prepared)?;
-    if v.models.is_empty() {
+    validate_graph(v, programs, prepared, &selected[0].operations)?;
+    // A copied alias checks the service without defining any models itself.
+    if v.models.is_empty()
+        && (!v.template.is_empty() || model::reachable(v.model, &selected)?.is_empty())
+    {
         return Err("at least one input/output model is required".into());
     }
     if v.operations.is_empty() {
@@ -131,13 +138,30 @@ fn check_traits(id: &str, shape: &Value) -> Result<(), String> {
 
 // Walk the original references before rendering types. Collections may themselves
 // be recursive, and aliases and resource members need the same trait checks.
-fn validate_graph(v: &View<'_>, prepared: &Prepared) -> Result<(), String> {
+fn validate_graph(
+    v: &View<'_>,
+    programs: &Programs<'_>,
+    prepared: &Prepared,
+    selected: &[String],
+) -> Result<(), String> {
     // Exempt checked GET wrappers only as roots of the shared models deck.
     // References from other operations, errors or members still need JSON checks.
     let mut checked_roots = HashSet::new();
-    for id in v.operations {
+    let group = (v.operations != selected).then(|| v.operations.iter().collect::<HashSet<_>>());
+    for id in selected {
         if !prepared.payloads.contains_key(id) {
-            continue;
+            // A client grouped by operation still sees models from sibling
+            // groups. Check their GET contract without emitting their methods.
+            if group.as_ref().is_none_or(|ids| ids.contains(id)) {
+                continue;
+            }
+            let Some(op) = programs.operation(v.service, id) else {
+                continue;
+            };
+            if op.response.payload().is_none() {
+                continue;
+            }
+            http_validate::rust_get(op, true)?;
         }
         let operation = v.shape(id);
         for side in ["input", "output"] {

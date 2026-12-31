@@ -238,6 +238,53 @@ fn replaced_client_does_not_reserve_reqwest_method_names() {
 }
 
 #[test]
+fn operation_groups_share_checked_get_models_but_emit_only_their_own_methods() {
+    let mut custom = BACKEND;
+    custom.asset = |key| match key {
+        "by-operation/outputs.json" => Some(
+            br#"{"variants":{"reqwest":[{
+            "id":"group.client","overrides":"rust.http.client",
+            "artifactKind":"src","template":"client.ssp",
+            "outputPath":"{{rootNamespaceDir}}/{{tagName}}.rs",
+            "binding":{"type":"operation","groupBy":"tag"}
+        }]}}"#,
+        ),
+        _ => (BACKEND.asset)(key),
+    };
+    let root = Path::new(".");
+    for (fixture_name, tags) in [
+        ("files", ["metadata", "content"]),
+        ("files", ["index", "content"]),
+        ("mixed", ["snapshot", "refresh"]),
+    ] {
+        let model = fixture(fixture_name);
+        let mut settings = fixture("async");
+        settings["rust"]["http"]["client"]["additionalTemplatesDirectory"] =
+            "classpath:by-operation".into();
+        settings["rust"]["http"]["outputs"][0]["targets"] = json!(["client"]);
+        settings["rust"]["http"]["outputs"][0]["tags"] = json!(tags);
+        for tag in tags {
+            let path = format!("src/files/{tag}.rs");
+            let info =
+                smithplates_http_core::inspect(custom, &model, &settings, root, &path).unwrap();
+            assert_eq!(info[0]["values"]["operations"].as_array().unwrap().len(), 1);
+        }
+        let files = smithplates_http_core::generate(custom, &model, &settings, root).unwrap();
+        assert_eq!(files.artifacts.len(), 2);
+        for tag in tags {
+            let mut single = fixture("async");
+            single["rust"]["http"]["outputs"][0]["tags"] = json!([tag]);
+            single["rust"]["http"]["outputs"][0]["targets"] = json!(["client"]);
+            let expected = generate(&model, &single, root).unwrap();
+            assert_eq!(
+                files.artifacts[Path::new(&format!("src/files/{tag}.rs"))],
+                expected.artifacts[Path::new("src/files/client.rs")]
+            );
+        }
+    }
+}
+
+#[test]
 fn model_names_are_local_to_the_selected_namespaces() {
     let root = scratch();
     fs::write(root.path().join("outputs.json"), "{}").unwrap();
@@ -273,6 +320,38 @@ fn model_names_are_local_to_the_selected_namespaces() {
     let info =
         smithplates_http_core::inspect(BACKEND, &model, &settings, root.path(), path).unwrap();
     assert_eq!(info[0]["values"]["id"], "rust.http.models");
+
+    let mut custom = BACKEND;
+    custom.asset = |key| match key {
+        "per-model/outputs.json" => Some(
+            br#"{"shared":[{
+            "id":"group.models","artifactKind":"src","template":"models/models.ssp",
+            "outputPath":"{{rootNamespaceDir}}/models.rs",
+            "binding":{"type":"model","groupBy":"all"}
+        },{
+            "id":"group.helper","artifactKind":"src","template":"helper.rs",
+            "outputPath":"{{rootNamespaceDir}}/helper.rs",
+            "binding":{"type":"model"}
+        }]}"#,
+        ),
+        "per-model/helper.rs" => Some(b"// helper"),
+        _ => (BACKEND.asset)(key),
+    };
+    settings["rust"]["http"]["client"]["additionalTemplatesDirectory"] =
+        "classpath:per-model".into();
+    let with_helper =
+        smithplates_http_core::generate(custom, &model, &settings, root.path()).unwrap();
+    assert_eq!(
+        with_helper.artifacts[Path::new(path)],
+        files[Path::new(path)]
+    );
+    assert_eq!(
+        with_helper.artifacts[Path::new("src/files/helper.rs")],
+        b"// helper"
+    );
+    let info =
+        smithplates_http_core::inspect(custom, &model, &settings, root.path(), path).unwrap();
+    assert_eq!(info[0]["values"]["id"], "group.models");
 
     // Neither role should restore full client validation when only the
     // other role contributes models.
@@ -394,6 +473,42 @@ fn filtered_models_check_names_in_field_types() {
             .unwrap()
             .contains("Option<String>")
     );
+}
+
+#[test]
+fn alias_copies_do_not_promote_header_defaults_to_json_roots() {
+    let mut custom = BACKEND;
+    custom.asset = |key| match key {
+        "aliases/outputs.json" => Some(
+            br#"{"shared":[{
+            "id":"group.models","overrides":"rust.http.models",
+            "artifactKind":"src","template":"models/models.ssp",
+            "outputPath":"{{rootNamespaceDir}}/models.rs",
+            "binding":{"type":"model","groupBy":"all"}
+        },{
+            "id":"aliases.helper","artifactKind":"src","template":"helper.rs",
+            "outputPath":"{{rootNamespaceDir}}/helper.rs",
+            "binding":{"type":"model","filters":[{"kind":"alias"}]}
+        }]}"#,
+        ),
+        "aliases/helper.rs" => Some(b"// helper"),
+        _ => (BACKEND.asset)(key),
+    };
+    let model = fixture("files");
+    let mut settings = fixture("async");
+    let path = "src/files/models.rs";
+    let root = Path::new(".");
+    settings["rust"]["http"]["client"]["additionalTemplatesDirectory"] = "classpath:aliases".into();
+    for targets in [json!(["models", "runtime"]), json!(["models"])] {
+        settings["rust"]["http"]["outputs"][0]["targets"] = targets;
+        let files = smithplates_http_core::generate(custom, &model, &settings, root).unwrap();
+        assert_eq!(
+            files.artifacts[Path::new("src/files/helper.rs")],
+            b"// helper"
+        );
+        let info = smithplates_http_core::inspect(custom, &model, &settings, root, path).unwrap();
+        assert_eq!(info[0]["values"]["id"], "group.models");
+    }
 }
 
 #[test]

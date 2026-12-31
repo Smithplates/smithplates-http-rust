@@ -64,7 +64,7 @@ fn checked_client<'a>(
     prepared: &'a Prepared,
 ) -> Result<client::Client<'a>, String> {
     // Both decks must reject an unsupported service, regardless of planning order.
-    capabilities::validate(v, prepared)?;
+    capabilities::validate(v, programs, prepared)?;
     // A host can select the shared models deck without running the HTTP planner.
     // Resolve auth locally, but escalate protection on the host's page cache.
     let local;
