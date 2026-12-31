@@ -7,6 +7,18 @@ mod wire;
 use wire::{BLOB, JSON, check, input, server};
 
 #[test]
+fn undeclared_status_precedes_body_checks() {
+    for (url, capture) in wire::undeclared_status() {
+        let client = Client::new(&url).unwrap();
+        assert_eq!(
+            client.describe_file(&input(false)),
+            Err(TransportError::UnexpectedStatus(404))
+        );
+        check(capture, false);
+    }
+}
+
+#[test]
 fn exact_limits_and_wire_requests() {
     let (url, capture) = server(200, JSON, Some(JSON.len()));
     let mut client = Client::new(&url).unwrap();

@@ -15,7 +15,9 @@ pub struct Client {
 
 impl Client {
     pub fn new(base_url: &str) -> Result<Self, TransportError> {
-        Ok(Self { runtime: runtime::Client::new(base_url)?, auth_provider: None })
+{% if bindings.is_some() %}        // Check the original path before reqwest normalizes dot segments.
+        bindings::Request::base(base_url).map_err(|_| TransportError::InvalidBaseUrl)?;
+{% endif %}        Ok(Self { runtime: runtime::Client::new(base_url)?, auth_provider: None })
     }
 {% for op in operations %}
     pub async fn {{ op.method }}(
@@ -25,7 +27,7 @@ impl Client {
     ) -> Result<{% if op.success.model.is_empty() %}(){% else %}super::models::{{ op.success.model }}{% endif %}, {{ op.error }}> {
 {% if op.payload.is_some() %}        let request = bindings::{{ op.method }}(self.runtime.base_url.as_str(){% if op.input.is_some() %}, input{% endif %})
             .map_err(|_| {{ op.error }}::Client(TransportError::InvalidBinding))?;
-        let response = execute_bound(&self.runtime, request, timeout).await.map_err({{ op.error }}::Client)?;
+        let response = execute_bound(&self.runtime, request, &[{% for error in op.errors %}{{ error.status }}, {% endfor %}], timeout).await.map_err({{ op.error }}::Client)?;
 {% else %}{% if op.input.is_some() %}        let input = serde_json::to_value(input).map_err(|_| {{ op.error }}::Client(TransportError::InvalidJson))?;
 {% else %}        let input = serde_json::json!({});
 {% endif %}        let spec = runtime::RequestSpec {
@@ -65,6 +67,7 @@ impl Client {
 async fn execute_bound(
     client: &runtime::Client,
     request: bindings::Request,
+    modeled_errors: &[u16],
     timeout: Option<Duration>,
 ) -> Result<runtime::Response, TransportError> {
     let work = async {
@@ -78,6 +81,10 @@ async fn execute_bound(
             outgoing = outgoing.header(name, value);
         }
         let mut response = outgoing.send().await.map_err(|_| TransportError::Transport)?;
+        let status = response.status().as_u16();
+        if status != request.status && !modeled_errors.contains(&status) {
+            return Err(TransportError::UnexpectedStatus(status));
+        }
         if response.headers().get_all("content-encoding").iter()
             .any(|value| !value.as_bytes().eq_ignore_ascii_case(b"identity"))
         {
@@ -94,7 +101,7 @@ async fn execute_bound(
             body.extend_from_slice(&chunk);
         }
         Ok(runtime::Response {
-            status: response.status().as_u16(),
+            status,
             headers: response.headers().clone(),
             body,
         })

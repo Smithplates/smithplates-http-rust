@@ -45,7 +45,7 @@ impl Request {
         rest.find('/').map_or("/", |at| &rest[at..])
     }
 
-    fn base(url: &str) -> Result<String, BindingError> {
+    {% if models %}pub(super) {% endif %}fn base(url: &str) -> Result<&str, BindingError> {
         let invalid = BindingError::InvalidBaseUrl;
         let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).ok_or(invalid)?;
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
@@ -71,7 +71,7 @@ impl Request {
             || !path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-._~!$&'()*+,;=:@".contains(&b)) {
             return Err(invalid);
         }
-        Ok(url.trim_end_matches('/').to_owned())
+        Ok(url.trim_end_matches('/'))
     }
 {% if labels %}
     fn label(url: &mut String, value: &str, greedy: bool) -> Result<(), BindingError> {
@@ -105,7 +105,7 @@ pub struct {{ input.name }} {
 {% endfor %}}
 {% endfor %}{% endif %}{% for op in operations %}
 pub fn {{ op.method }}(base_url: &str{% if let Some(input) = op.input %}, {% if op.empty %}_{% endif %}input: &{% if models %}super::super::models::{% endif %}{{ input }}{% endif %}) -> Result<Request, BindingError> {
-    let mut url = Request::base(base_url)?;
+    let mut url = Request::base(base_url)?.to_owned();
 {% for part in op.segments %}    url.push('/');
 {% if let Some(text) = part.literal %}{% if !text.is_empty() %}    url.push_str({{ rust.quote(text) }});
 {% endif %}{% else %}    Request::label(&mut url, &input.{{ part.field }}, {{ part.greedy }})?;

@@ -35,6 +35,16 @@ pub fn compressed(binary: bool) -> (String, JoinHandle<String>) {
     respond(status, body, Some(body.len()), "Content-Encoding: gzip\r\n")
 }
 
+pub fn undeclared_status() -> impl Iterator<Item = (String, JoinHandle<String>)> {
+    [
+        (Some(2_000_000), ""),
+        (None, "Content-Encoding: gzip\r\n"),
+        (Some(10), ""),
+    ]
+    .into_iter()
+    .map(|(length, encoding)| respond(404, b"", length, encoding))
+}
+
 fn respond(
     status: u16,
     body: &'static [u8],

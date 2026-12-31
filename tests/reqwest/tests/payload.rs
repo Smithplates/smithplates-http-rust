@@ -6,9 +6,41 @@ use smithplates_rust_client_tests::files::{
 mod wire;
 use wire::{BLOB, JSON, check, input, server};
 
+#[test]
+fn validate_payload_bases_before_url_normalization() {
+    use smithplates_rust_client_tests::generated::client::Client as Catalog;
+    for base in [
+        "http://host/api/../v2",
+        "http://host/api/./v2",
+        "http://host/%2e%2e/v2",
+    ] {
+        assert!(matches!(
+            Client::new(base),
+            Err(TransportError::InvalidBaseUrl)
+        ));
+        assert!(Catalog::new(base).is_ok());
+    }
+}
+
+#[tokio::test]
+async fn undeclared_status_precedes_body_checks() {
+    for (url, capture) in wire::undeclared_status() {
+        let client = Client::new(&url).unwrap();
+        assert!(matches!(
+            client.describe_file(&input(false), None).await,
+            Err(DescribeFileError::Client(TransportError::UnexpectedStatus(
+                404
+            )))
+        ));
+        check(capture, false);
+    }
+}
+
 #[tokio::test]
 async fn payload_and_ordinary_operations_share_typed_service_errors() {
-    use smithplates_rust_client_tests::inventory::client::{Client, RefreshError, SnapshotError};
+    use smithplates_rust_client_tests::inventory::client::{
+        Client, RefreshError, SnapshotError, TransportError,
+    };
     let body = br#"{"reason":"secret"}"#;
     let (url, capture) = server(503, body, None);
     let client = Client::new(&url).unwrap();
@@ -16,6 +48,15 @@ async fn payload_and_ordinary_operations_share_typed_service_errors() {
     assert!(!format!("{error:?} {error}").contains("secret"));
     assert!(matches!(error, SnapshotError::Unavailable(e) if e.reason == "secret"));
     assert!(capture.join().unwrap().starts_with("GET /api/snapshot "));
+
+    let (url, capture) = server(503, body, None);
+    let mut client = Client::new(&url).unwrap();
+    client.runtime.max_response_bytes = body.len() - 1;
+    assert!(matches!(
+        client.snapshot(None).await,
+        Err(SnapshotError::Client(TransportError::ResponseTooLarge))
+    ));
+    capture.join().unwrap();
 
     let (url, capture) = server(503, body, None);
     let client = Client::new(&url).unwrap();

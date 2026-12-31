@@ -129,9 +129,11 @@ Generate with [sync.json](tests/fixtures/sync.json) or
 `src/lib.rs`. Both clients expose `files::client::Client::new(base_url)`.
 They disable redirects and limit response bodies to 1 MiB by default.
 The limit is inclusive and applies while reading bodies of unknown length.
-For GET payloads, keep automatic decompression disabled in the dependency
-features. Both transports request `Accept-Encoding: identity` by default
-and report `Transport` on an unexpected content encoding.
+For GET payloads, both transports return `UnexpectedStatus(code)` for an
+undeclared status before checking the body. Keep automatic decompression
+disabled in the dependency features. Both transports request
+`Accept-Encoding: identity` by default and report `Transport` for an
+unexpected encoding on success or a modeled error.
 
 - **ureq:** use [ureq 3.5.1 with only `rustls`](tests/sync/Cargo.toml)
   and `serde_json = "=1.0.151"` for document
