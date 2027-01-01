@@ -12,7 +12,7 @@ repository = "https://github.com/Smithplates/smithplates-http-rust"
 [workspace.dependencies]
 askama = { version = "=0.16.1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
-smithplates-http-core = { git = "https://github.com/Smithplates/smithplates-http-core.git", rev = "663d19d01704a41c54dc5b170cdd12c7c6c51cc3" }
+smithplates-http-core = { git = "https://github.com/Smithplates/smithplates-http-core.git", rev = "e69775d504fef45277ea3a6218e4fd7203d1d27c" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
