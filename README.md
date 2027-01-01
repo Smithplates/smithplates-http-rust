@@ -4,6 +4,34 @@ Generate Rust request constructors, an async reqwest client or a synchronous
 ureq client from a projected Smithy 2.0 JSON AST. The binary and library use
 the same HTTP planner, Rust naming rules and checked templates.
 
+## Standalone package prerequisites
+
+A standalone release depends only on the HTTP feature-core model package, not
+the aggregate `Smithplates/Smithplates` package or CLI:
+
+- Model package: `Smithplates/smithplates-http-core:v0.1.0`
+  (`smithplates-http-models` 0.1.0), containing the three HTTP trait models
+  imported before Smithy projection:
+  `smithplates.codegen.http.client-bindings.smithy`,
+  `smithplates.codegen.http.model-policies.smithy` and
+  `smithplates.codegen.http.smithy`.
+- Runtime libraries stay separate application prerequisites: request bindings
+  use only the Rust standard library; synchronous ureq clients use ureq 3.5.1
+  with only `rustls` and `serde_json = "=1.0.151"`; asynchronous reqwest
+  clients use the reqwest, serde, serde_json and Tokio features listed in
+  [tests/reqwest/Cargo.toml](tests/reqwest/Cargo.toml). Building the standalone
+  executable requires Rust 1.101.0.
+- The package installs only the `smithplates-http-rust` executable. It does
+  not install or run the aggregate `smithplates` CLI and reads projected
+  Smithy 2.0 JSON on stdin.
+
+Keep the provider version, `Smithplates/smithplates-http-core:v0.1.0` and
+runtime pins aligned. To upgrade or roll back, replace the provider executable
+and matching model package together, then regenerate into a fresh output
+directory and compare before switching. Never mix model package versions or
+depend on `Smithplates/Smithplates`. Releases use only the guarded `Release`
+workflow after maintainer approval; do not tag or publish from a local branch.
+
 ## Generate
 
 With Rust 1.101.0, run from this checkout:
